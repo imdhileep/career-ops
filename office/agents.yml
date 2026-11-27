@@ -1,0 +1,185 @@
+# AI Office roster
+#
+# Every agent belongs to a department ("desk"). Two kinds of agents:
+#
+#   type: script  -> runs a shell command (zero LLM tokens). Use for career-ops
+#                    scripts like scan.mjs, followup-cadence.mjs, etc.
+#   type: claude  -> runs Claude Code headless (`claude -p "<prompt>"`) in this
+#                    repo. Costs tokens, so these default to `schedule: manual`.
+#
+# schedule:  manual | every 30m | every 6h | every 2d | daily 07:30 | weekly mon 09:00
+#            (times use the server's local time zone; set TZ=Asia/Kolkata etc.)
+# requires:  files that must exist first; if missing the agent shows "Needs you".
+# summary_regex / summary_template: turn script output into a one-line card summary
+#            ({1}, {2}... are regex groups). Claude agents write SUMMARY:/NEXT:/NEEDS_YOU: lines.
+# needs_you_regex: if it matches the output, the card turns red ("Needs you").
+#
+# To customise without losing changes on update, copy this file to
+# office/agents.local.yml (gitignored) and edit that one instead.
+
+settings:
+  max_parallel: 2            # how many agents may work at the same time
+  timeout_minutes: 30        # kill a run that takes longer than this
+  claude_command: claude     # path to the Claude Code CLI
+  claude_allowed_tools: "Read,Glob,Grep,Write,Edit,Bash(node:*),WebFetch,WebSearch"
+
+departments:
+
+  # ───────────────────────── Job search ─────────────────────────
+
+  - id: job-hunting
+    name: Job Hunting Desk
+    tagline: Finds fresh roles every morning
+    agents:
+      - id: portal-scanner
+        name: Portal Scanner
+        role: Scans company job portals
+        color: blue
+        type: script
+        command: node scan.mjs
+        schedule: daily 07:30
+        requires: [portals.yml]
+        summary_regex: "New offers added:\\s*(\\d+)"
+        summary_template: "Added {1} new offers to the pipeline"
+
+      - id: link-checker
+        name: Link Checker
+        role: Drops expired postings
+        color: teal
+        type: script
+        command: node office/tasks/liveness-pipeline.mjs
+        schedule: daily 08:00
+        requires: [data/pipeline.md]
+        summary_regex: "Results:\\s*(\\d+) active\\s+(\\d+) expired\\s+(\\d+) uncertain"
+        summary_template: "{1} live, {2} expired, {3} uncertain"
+        needs_you_regex: "Results:.*\\s([1-9]\\d*) expired"
+
+      - id: pipeline-evaluator
+        name: Offer Evaluator
+        role: Scores new offers A–G
+        color: purple
+        type: claude
+        schedule: manual
+        requires: [cv.md, config/profile.yml, data/pipeline.md]
+        prompt: |
+          You are the Offer Evaluator in the career-ops AI office.
+          Run the career-ops `pipeline` mode: read modes/_shared.md, modes/_profile.md
+          and modes/pipeline.md, then process at most 5 pending URLs in data/pipeline.md
+          (write reports, tracker TSVs, then run `node merge-tracker.mjs`).
+          Never submit any application.
+
+  - id: applications
+    name: Applications Desk
+    tagline: Keeps the tracker clean and moving
+    agents:
+      - id: tracker-keeper
+        name: Tracker Keeper
+        role: Merges & health-checks tracker
+        color: green
+        type: script
+        command: node merge-tracker.mjs && node verify-pipeline.mjs
+        schedule: daily 21:00
+        requires: [data/applications.md]
+        summary_regex: "Pipeline Health:\\s*(.*)"
+        summary_template: "Health check: {1}"
+
+      - id: followup-manager
+        name: Follow-up Manager
+        role: Flags overdue follow-ups
+        color: orange
+        type: script
+        command: node followup-cadence.mjs --summary
+        schedule: daily 09:30
+        requires: [data/applications.md]
+        summary_regex: "(\\d+) urgent \\| (\\d+) overdue \\| (\\d+) waiting"
+        summary_template: "{1} urgent, {2} overdue, {3} waiting"
+        needs_you_regex: "([1-9]\\d*) urgent|([1-9]\\d*) overdue"
+
+      - id: pattern-analyst
+        name: Pattern Analyst
+        role: Learns from rejections
+        color: pink
+        type: script
+        command: node analyze-patterns.mjs --summary
+        schedule: weekly sun 18:00
+        requires: [data/applications.md]
+
+  - id: interview-room
+    name: Interview Room
+    tagline: Prep before every call
+    agents:
+      - id: interview-coach
+        name: Interview Coach
+        role: Builds company prep packs
+        color: red
+        type: claude
+        schedule: manual
+        requires: [cv.md, data/applications.md]
+        prompt: |
+          You are the Interview Coach in the career-ops AI office.
+          Find rows in data/applications.md with status `Interview` that have no
+          matching file in interview-prep/. For each (max 2), follow
+          modes/interview-prep.md and write interview-prep/{company}-{role}.md.
+
+  - id: operations
+    name: Operations Desk
+    tagline: Keeps the day running
+    agents:
+      - id: chief-of-staff
+        name: Chief of Staff
+        role: Writes your daily briefing
+        color: indigo
+        type: claude
+        schedule: manual
+        prompt: |
+          You are the Chief of Staff of this AI office.
+          Read data/office-state.json (what every agent did), data/applications.md and
+          data/pipeline.md if they exist. Write a short briefing to data/office-briefing.md:
+          what got done, what is waiting on the human, and the top 3 actions for today.
+
+  # ───────────────────── Business (not hired yet) ─────────────────────
+  # Set `enabled: true` on a department to bring it into the office.
+  # Edit the prompts to point at your own files/folders.
+
+  - id: youtube-studio
+    name: YouTube Studio
+    tagline: Ideas, scripts, thumbnails
+    enabled: false
+    agents:
+      - id: youtube-producer
+        name: YouTube Producer
+        role: Drafts next video scripts
+        color: red
+        type: claude
+        schedule: manual
+        prompt: |
+          You are the YouTube Producer. Read business/youtube/ideas.md (create it if missing).
+          Pick the strongest unscripted idea, write a script with hook, outline and
+          thumbnail concepts to business/youtube/scripts/{date}-{slug}.md, and mark it scripted.
+
+      - id: research-ideas
+        name: Research & Ideas
+        role: Finds trending topics
+        color: amber
+        type: claude
+        schedule: manual
+        prompt: |
+          You are Research & Ideas. Use WebSearch to find 5 trending topics in the niche
+          described in business/youtube/niche.md and append them to business/youtube/ideas.md
+          with one line on why each could work.
+
+  - id: growth-ads
+    name: Growth & Ads
+    tagline: Ads, SEO, websites
+    enabled: false
+    agents:
+      - id: ads-manager
+        name: Ads Manager
+        role: Plans campaigns & copy
+        color: blue
+        type: claude
+        schedule: manual
+        prompt: |
+          You are the Ads Manager. Read business/growth/offer.md and write
+          business/growth/ad-plan-{date}.md with 3 audiences, 5 ad copy variants and a
+          small test budget split. Do not launch or spend anything.

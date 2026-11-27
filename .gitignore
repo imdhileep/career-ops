@@ -66,3 +66,10 @@ data/applications.html
 __pycache__/
 data/apply-worklist.csv
 data/applied-status.tsv
+
+# AI Office runtime + personal roster
+data/office-state.json
+data/office-state.json.tmp
+data/office-logs/
+data/office-briefing.md
+office/agents.local.yml

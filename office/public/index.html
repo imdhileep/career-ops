@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Office</title>
+<style>
+  :root {
+    --bg: #fdf3ec; --bg2: #fbe6d8; --panel: rgba(255,255,255,.62); --card: rgba(255,255,255,.85);
+    --ink: #2b2a35; --muted: #8a8590; --line: rgba(43,42,53,.08);
+    --blue: #2f6bea; --green: #1f9d55; --red: #e5484d; --amber: #f59e0b; --violet: #8b5cf6; --navy: #283245;
+    --shadow: 0 8px 30px rgba(120,70,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17161c; --bg2: #221d1f; --panel: rgba(255,255,255,.04); --card: rgba(255,255,255,.06);
+      --ink: #ecebf0; --muted: #9a96a3; --line: rgba(255,255,255,.08); --navy: #0f1420;
+      --shadow: 0 8px 30px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink); background: radial-gradient(1200px 700px at 80% -10%, var(--bg2), var(--bg)); min-height: 100vh; }
+  header { padding: 22px 24px 6px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  .now { color: var(--muted); font-size: 14px; }
+  .now b { color: var(--ink); font-weight: 600; }
+  .conn { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .conn i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 6px; }
+  .conn.off i { background: var(--red); }
+  main { padding: 10px 24px 40px; max-width: 1500px; margin: 0 auto; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin: 10px 0 24px; }
+  .tile { background: var(--panel); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow);
+    border-left: 4px solid var(--c); backdrop-filter: blur(8px); }
+  .tile .n { font-size: 30px; font-weight: 700; line-height: 1.1; }
+  .tile .l { color: var(--muted); font-size: 14px; }
+
+  .desks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 20px; }
+  .desk { background: var(--panel); border-radius: 22px; padding: 18px; box-shadow: var(--shadow); backdrop-filter: blur(8px); }
+  .desk.hidden-desk { opacity: .55; }
+  .desk-h { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+  .desk-h .sprout { font-size: 18px; }
+  .desk-h h2 { font-size: 17px; margin: 0; }
+  .desk-h p { margin: 0; color: var(--muted); font-size: 13px; }
+  .desk-h .tag { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .desk-h .tag.busy { color: var(--green); font-weight: 600; }
+  .agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+
+  .agent { background: var(--card); border-radius: 16px; padding: 14px; cursor: pointer; border: 1px solid var(--line);
+    transition: transform .12s, box-shadow .12s; position: relative; text-align: left; color: inherit; font: inherit; width: 100%; }
+  .agent:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+  .agent:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .scene { display: flex; align-items: center; gap: 10px; height: 74px; }
+  .bot { width: 58px; height: 66px; flex: none; }
+  .agent.not_hired .bot, .agent.idle .bot { filter: saturate(.25); opacity: .7; }
+  .agent.working .bot { animation: bob 1.4s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-3px); } }
+  .screen { flex: 1; height: 50px; border-radius: 9px; position: relative; padding: 9px 10px; display: flex; flex-direction: column; gap: 5px;
+    background: var(--blue); box-shadow: inset 0 -3px 0 rgba(0,0,0,.15); }
+  .screen span { height: 4px; border-radius: 3px; background: rgba(255,255,255,.75); }
+  .screen span:nth-child(2) { width: 85%; } .screen span:nth-child(3) { width: 60%; }
+  .working .screen { background: var(--green); }
+  .working .screen span { animation: type 1.2s steps(6) infinite; }
+  .working .screen span:nth-child(2) { animation-delay: .3s; } .working .screen span:nth-child(3) { animation-delay: .6s; }
+  @keyframes type { 0% { width: 10%; } 100% { width: 95%; } }
+  .needs_you .screen { background: var(--red); }
+  .queued .screen { background: var(--amber); }
+  .idle .screen, .not_hired .screen { background: var(--navy); }
+  .idle .screen span, .not_hired .screen span { display: none; }
+  .idle .screen::after, .not_hired .screen::after { content: "zz"; position: absolute; right: 10px; top: 6px; color: #fff; font-weight: 700; font-size: 12px; letter-spacing: 1px; }
+  .badge { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    color: #fff; font-size: 13px; font-weight: 800; }
+  .done .badge { background: var(--blue); } .done .badge::before { content: "✓"; }
+  .working .badge { background: var(--green); } .working .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .needs_you .badge { background: var(--red); } .needs_you .badge::before { content: "!"; }
+  .queued .badge { background: var(--amber); } .queued .badge::before { content: "…"; }
+  .agent h3 { margin: 10px 0 0; font-size: 15px; }
+  .state { font-size: 13px; font-weight: 600; color: var(--muted); }
+  .done .state { color: var(--blue); } .working .state { color: var(--green); } .needs_you .state { color: var(--red); } .queued .state { color: var(--amber); }
+  .summary { margin-top: 8px; font-size: 12.5px; color: var(--muted); background: var(--line); border-radius: 10px; padding: 8px 10px; min-height: 2.6em; }
+  .summary span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .agent, .desk, .agents > *, .scene { min-width: 0; }
+  .next { margin-top: 6px; font-size: 12px; color: var(--muted); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  dialog { border: 0; border-radius: 20px; padding: 0; width: min(760px, calc(100vw - 32px)); max-height: 86vh; background: var(--bg); color: var(--ink); box-shadow: 0 30px 80px rgba(0,0,0,.3); }
+  dialog::backdrop { background: rgba(20,15,10,.35); backdrop-filter: blur(2px); }
+  .dlg { padding: 20px; display: flex; flex-direction: column; gap: 12px; max-height: 86vh; }
+  .dlg-h { display: flex; gap: 12px; align-items: center; }
+  .dlg-h h3 { margin: 0; font-size: 18px; } .dlg-h p { margin: 0; color: var(--muted); font-size: 13px; }
+  .dlg-h .x { margin-left: auto; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; font-size: 13px; }
+  .meta div { overflow-wrap: anywhere; background: var(--panel); border-radius: 10px; padding: 8px 10px; } .meta b { display: block; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .alert { overflow-wrap: anywhere; background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; }
+  pre { margin: 0; background: #14161d; color: #d8dbe4; border-radius: 12px; padding: 12px; font-size: 12px; overflow: auto; flex: 1; min-height: 160px; white-space: pre-wrap; word-break: break-word; }
+  .btns { display: flex; gap: 8px; }
+  button.b { font: inherit; font-weight: 600; font-size: 14px; border: 0; border-radius: 10px; padding: 9px 16px; cursor: pointer; background: var(--blue); color: #fff; }
+  button.b.ghost { background: var(--panel); color: var(--ink); }
+  button.b.warn { background: var(--red); }
+  button.b:disabled { opacity: .5; cursor: default; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 26px; text-align: center; }
+  code { font-size: 12px; background: var(--line); padding: 1px 5px; border-radius: 5px; }
+
+  @media (max-width: 760px) {
+    header, main { padding-left: 16px; padding-right: 16px; }
+    .tiles { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    .agents { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .scene { height: 62px; } .bot { width: 46px; height: 54px; }
+  }
+  @media (max-width: 420px) { .agents { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏢 AI Office</h1>
+  <div class="now" id="now"></div>
+  <div class="conn" id="conn"><i></i>live</div>
+</header>
+<main>
+  <section class="tiles" id="tiles"></section>
+  <section class="desks" id="desks"></section>
+  <p class="foot">Roster: <code id="src"></code> · edit it to hire, schedule or retire agents, then restart the office.</p>
+</main>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+
+<script>
+const COLORS = { blue:'#3b82f6', teal:'#14b8a6', purple:'#a855f7', green:'#22c55e', orange:'#f97316', pink:'#ec4899',
+  red:'#ef4444', indigo:'#6366f1', amber:'#f59e0b', violet:'#8b5cf6', cyan:'#06b6d4' };
+const STATE_LABEL = { working:'Working now', done:'Done for now', needs_you:'Needs you', queued:'Waiting for a desk', idle:'Off duty', not_hired:'Not hired yet' };
+let snap = null, openId = null;
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const time = ts => ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+function when(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), t = new Date();
+  const tomorrow = new Date(); tomorrow.setDate(t.getDate() + 1);
+  if (d.toDateString() === t.toDateString()) return 'today ' + time(ts);
+  if (d.toDateString() === tomorrow.toDateString()) return 'tomorrow ' + time(ts);
+  return d.toLocaleDateString([], { weekday: 'short' }) + ' ' + time(ts);
+}
+
+function bot(color) {
+  const c = COLORS[color] || color || COLORS.blue;
+  return `<svg class="bot" viewBox="0 0 60 68" aria-hidden="true">
+    <line x1="30" y1="4" x2="30" y2="12" stroke="${c}" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="30" cy="4" r="3.5" fill="#fbbf24"/>
+    <rect x="8" y="12" width="44" height="30" rx="13" fill="${c}"/>
+    <rect x="14" y="19" width="32" height="15" rx="7.5" fill="#1f2433"/>
+    <rect x="19" y="23" width="8" height="7" rx="3.5" fill="#7dd3fc"/>
+    <rect x="33" y="23" width="8" height="7" rx="3.5" fill="#7dd3fc"/>
+    <rect x="4" y="22" width="5" height="10" rx="2.5" fill="${c}" opacity=".7"/>
+    <rect x="51" y="22" width="5" height="10" rx="2.5" fill="${c}" opacity=".7"/>
+    <rect x="16" y="44" width="28" height="20" rx="9" fill="${c}" opacity=".85"/>
+    <rect x="25" y="49" width="10" height="7" rx="3" fill="#fff" opacity=".8"/>
+  </svg>`;
+}
+
+function stateLine(a) {
+  let s = STATE_LABEL[a.status] || a.status;
+  if (a.doneToday) s += ` · ${a.doneToday} done`;
+  return s;
+}
+function bodyText(a) {
+  if (a.status === 'working') return a.current || 'On it…';
+  if (a.status === 'needs_you') return a.needsYou;
+  if (a.status === 'not_hired') return a.role;
+  return a.summary ? (a.status === 'done' ? 'Finished: ' : 'Last: ') + a.summary : (a.schedule === 'manual' ? 'On call — click to give it work' : 'Nothing done yet');
+}
+function nextText(a) {
+  if (a.status === 'not_hired') return 'Set enabled: true to hire';
+  if (a.next && a.status !== 'working') return 'Next: ' + a.next;
+  if (a.nextRun) return 'Next run: ' + when(a.nextRun);
+  return a.schedule === 'manual' ? 'Runs when you ask' : '';
+}
+
+function render() {
+  if (!snap) return;
+  document.getElementById('src').textContent = snap.source;
+  const working = snap.departments.flatMap(d => d.agents).find(a => a.status === 'working');
+  document.getElementById('now').innerHTML = working ? `now: <b>${esc(working.name)}</b>` : 'everyone is quiet';
+  const t = snap.tiles;
+  document.getElementById('tiles').innerHTML = [
+    ['--green', t.working, '◐ Working now'], ['--muted', t.upcoming, '◷ Coming up today'],
+    ['--red', t.needYou, '✋ Need you'], ['--violet', t.doneToday, '✓ Done today'],
+  ].map(([c, n, l]) => `<div class="tile" style="--c:var(${c})"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+
+  const desks = [...snap.departments].sort((a, b) => (b.enabled - a.enabled));
+  document.getElementById('desks').innerHTML = desks.map(d => `
+    <article class="desk ${d.enabled ? '' : 'hidden-desk'}">
+      <div class="desk-h"><span class="sprout">🌱</span>
+        <div><h2>${esc(d.name)}</h2><p>${esc(d.tagline)}</p></div>
+        <span class="tag ${d.busy ? 'busy' : ''}">${!d.enabled ? 'not hired' : d.busy ? d.busy + ' working' : 'quiet'}</span>
+      </div>
+      <div class="agents">${d.agents.map(a => `
+        <button class="agent ${a.status}" data-id="${a.id}" aria-label="${esc(a.name)}: ${esc(STATE_LABEL[a.status] || a.status)}">
+          <div class="scene">${bot(a.color)}<div class="screen"><span></span><span></span><span></span></div></div>
+          <i class="badge"></i>
+          <h3>${esc(a.name)}</h3>
+          <div class="state">${esc(stateLine(a))}</div>
+          <div class="summary"><span>${esc(bodyText(a))}</span></div>
+          <div class="next">${esc(nextText(a))}</div>
+        </button>`).join('')}
+      </div>
+    </article>`).join('');
+  if (openId) renderDialog(false);
+}
+
+function findAgent(id) { return snap.departments.flatMap(d => d.agents).find(a => a.id === id); }
+
+async function renderDialog(fetchLog = true) {
+  const a = findAgent(openId); if (!a) return;
+  const body = document.getElementById('dlgBody');
+  const pre = body.querySelector('pre');
+  const keepLog = pre ? pre.textContent : 'Loading log…';
+  const busy = a.status === 'working' || a.status === 'queued';
+  body.innerHTML = `
+    <div class="dlg-h">${bot(a.color)}<div><h3>${esc(a.name)}</h3><p>${esc(a.role)} · ${a.type === 'claude' ? 'Claude agent' : 'Script agent (0 tokens)'}</p></div>
+      <button class="b ghost x" id="close">Close</button></div>
+    ${a.needsYou ? `<div class="alert">✋ ${esc(a.needsYou)}</div>` : ''}
+    <div class="meta">
+      <div><b>Status</b>${esc(stateLine(a))}</div>
+      <div><b>Schedule</b>${esc(a.schedule)}</div>
+      <div><b>Last run</b>${a.lastStart ? esc(when(a.lastStart)) : 'never'}</div>
+      <div><b>Next run</b>${a.nextRun ? esc(when(a.nextRun)) : 'when you ask'}</div>
+    </div>
+    ${a.summary ? `<div class="meta"><div><b>Last result</b>${esc(a.summary)}</div>${a.next ? `<div><b>Suggested next</b>${esc(a.next)}</div>` : ''}</div>` : ''}
+    <div class="btns">
+      <button class="b" id="run" ${busy || a.status === 'not_hired' ? 'disabled' : ''}>▶ Run now</button>
+      ${busy ? '<button class="b warn" id="stop">■ Stop</button>' : ''}
+    </div>
+    <pre id="log">${esc(keepLog)}</pre>`;
+  body.querySelector('#close').onclick = () => document.getElementById('dlg').close();
+  body.querySelector('#run').onclick = () => act('run');
+  const stop = body.querySelector('#stop'); if (stop) stop.onclick = () => act('stop');
+  if (fetchLog || a.status === 'working') loadLog();
+}
+async function loadLog() {
+  const r = await fetch(`/api/agents/${openId}/log`);
+  const el = document.getElementById('log'); if (!el) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.textContent = await r.text();
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+async function act(kind) {
+  const r = await fetch(`/api/agents/${openId}/${kind}`, { method: 'POST' });
+  const j = await r.json(); if (j.error) alert(j.error);
+}
+
+document.getElementById('desks').addEventListener('click', e => {
+  const card = e.target.closest('.agent'); if (!card) return;
+  openId = card.dataset.id; renderDialog(true); document.getElementById('dlg').showModal();
+});
+document.getElementById('dlg').addEventListener('close', () => { openId = null; });
+
+function connect() {
+  const es = new EventSource('/api/events');
+  const conn = document.getElementById('conn');
+  es.onmessage = e => { snap = JSON.parse(e.data); conn.className = 'conn'; conn.lastChild.textContent = 'live'; render(); };
+  es.onerror = () => { conn.className = 'conn off'; conn.lastChild.textContent = 'reconnecting…'; };
+}
+connect();
+</script>
+</body>
+</html>
