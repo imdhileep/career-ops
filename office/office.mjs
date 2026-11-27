@@ -18,7 +18,10 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import yaml from 'js-yaml';
+import * as jsYaml from 'js-yaml';
+
+// js-yaml v4 is CommonJS (default export); newer releases are ESM with named exports only.
+const yaml = jsYaml.default ?? jsYaml;
 
 const OFFICE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(OFFICE_DIR, '..');
